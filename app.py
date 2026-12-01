@@ -10,6 +10,15 @@ from google.genai import types
 
 st.set_page_config(page_title="My Private AI", page_icon="🛡️", layout="centered")
 
+# تحسين المظهر وإخفاء القوائم الزائدة لتجربة أنظف على الموبايل
+st.markdown("""
+<style>
+#MainMenu {visibility: hidden;}
+footer {visibility: hidden;}
+header {visibility: hidden;}
+</style>
+""", unsafe_allow_html=True)
+
 st.title("🛡️ My Private AI")
 st.subheader("ارفع ملفاتك واسأل عنها بدلاً من نسخ محتواها إلى أدوات الذكاء الاصطناعي")
 
@@ -58,8 +67,8 @@ def extract_text(uploaded_file):
             if txt:
                 pages_data.append((f"صفحة {i+1}", txt))
         if not pages_data:
-            for i in range(min(len(doc), 15)):
-                pix = doc[i].get_pixmap(dpi=120)
+            for i in range(min(len(doc), 10)):
+                pix = doc[i].get_pixmap(dpi=90)
                 img_bytes = pix.tobytes("jpeg")
                 for m_name in CHAT_MODELS:
                     try:
@@ -84,22 +93,6 @@ def extract_text(uploaded_file):
         full_text = file_bytes.decode("utf-8", errors="ignore").strip()
         if full_text:
             pages_data.append(("ملف نصي", full_text))
-    elif ext in [".jpg", ".jpeg", ".png"]:
-        mime = "image/png" if ext == ".png" else "image/jpeg"
-        for m_name in CHAT_MODELS:
-            try:
-                res = client.models.generate_content(
-                    model=m_name,
-                    contents=[
-                        "استخرج النص الموجود في هذه الصورة بدقة بدون أي إضافات:",
-                        types.Part.from_bytes(data=file_bytes, mime_type=mime)
-                    ]
-                )
-                if res.text and len(res.text.strip()) > 10:
-                    pages_data.append(("صورة مرفوعة", res.text.strip()))
-                break
-            except Exception:
-                continue
     return pages_data
 
 if "vector_db" not in st.session_state:
@@ -120,13 +113,13 @@ if st.button("🗑️ حذف جميع الملفات والمحادثة", use_co
 if uploaded_files:
     current_names = [f.name for f in uploaded_files]
     if current_names != st.session_state.processed_files:
-        with st.spinner("⏳ جاري قراءة الملفات وبناء قاعدة المعرفة (RAG)..."):
+        with st.spinner("⏳ جاري قراءة الملفات وبناء قاعدة المعرفة..."):
             try:
                 new_db = []
                 for f in uploaded_files:
                     pages_data = extract_text(f)
                     if not pages_data:
-                        st.warning(f"⚠️ الملف **{f.name}** فارغ أو صيغته غير مدعومة (يرجى رفع PDF أو DOCX أو TXT).")
+                        st.warning(f"⚠️ تعذر قراءة **{f.name}** (يرجى رفع ملف PDF أو Word أو TXT نصي).")
                     for location, text in pages_data:
                         for ch in chunk_text(text):
                             new_db.append({
@@ -156,7 +149,7 @@ if prompt_input := st.chat_input("اكتب سؤالك هنا حول محتوى �
         if not st.session_state.vector_db:
             reply = "⚠️ من فضلك ارفع ملفاً واحداً على الأقل من زر **Upload Files** في الأعلى أولاً."
         else:
-            with st.spinner("🔍 جاري البحث في ملفاتك..."):
+            with st.spinner("🔍 جاري البحث..."):
                 try:
                     q_emb = get_embedding(prompt_input)
                     scored = []
