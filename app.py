@@ -95,7 +95,8 @@ if "processed_files" not in st.session_state:
 col1, col2 = st.columns((3, 1))
 
 with col1:
-    uploaded_files = st.file_uploader("📤 Upload Files (PDF, Word, TXT)", type=["pdf", "docx", "txt"], accept_multiple_files=True)
+    uploaded_files = st.file_uploader("📤 Upload Files (PDF, Word, TXT)", uploaded_files = st.file_uploader("📤 Upload Files (PDF, Word, TXT)", accept_multiple_files=True)
+"], accept_multiple_files=True)
 with col2:
     st.write("")
     st.write("")
