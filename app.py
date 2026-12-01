@@ -10,17 +10,17 @@ from google.genai import types
 
 st.set_page_config(page_title="My Private AI", page_icon="🛡️", layout="centered")
 
-# تحسين المظهر وإخفاء القوائم الزائدة لتجربة أنظف على الموبايل
+# تحسين الواجهة للهواتف وإخفاء القوائم الزائدة
 st.markdown("""
 <style>
-#MainMenu {visibility: hidden;}
-footer {visibility: hidden;}
-header {visibility: hidden;}
+#MainMenu, footer, header {visibility: hidden;}
+.block-container {padding-top: 1.5rem; padding-bottom: 2rem; max-width: 750px;}
+.stButton>button {border-radius: 8px; font-weight: bold;}
 </style>
 """, unsafe_allow_html=True)
 
 st.title("🛡️ My Private AI")
-st.subheader("ارفع ملفاتك واسأل عنها بدلاً من نسخ محتواها إلى أدوات الذكاء الاصطناعي")
+st.write("ارفع ملفاتك واسأل عنها بدلاً من نسخ محتواها إلى أدوات الذكاء الاصطناعي")
 
 st.success("🔒 **Your Files, Your Data** — ملفاتك تبقى في جلستك الخاصة فقط، ولا تُستخدم الملفات لتدريب أي نموذج ذكاء اصطناعي.")
 
@@ -68,7 +68,7 @@ def extract_text(uploaded_file):
                 pages_data.append((f"صفحة {i+1}", txt))
         if not pages_data:
             for i in range(min(len(doc), 10)):
-                pix = doc[i].get_pixmap(dpi=90)
+                pix = doc[i].get_pixmap(dpi=85)
                 img_bytes = pix.tobytes("jpeg")
                 for m_name in CHAT_MODELS:
                     try:
@@ -102,24 +102,19 @@ if "messages" not in st.session_state:
 if "processed_files" not in st.session_state:
     st.session_state.processed_files = []
 
-uploaded_files = st.file_uploader("📤 Upload Files (PDF, Word, TXT)", accept_multiple_files=True)
-
-if st.button("🗑️ حذف جميع الملفات والمحادثة", use_container_width=True):
-    st.session_state.vector_db = []
-    st.session_state.messages = []
-    st.session_state.processed_files = []
-    st.rerun()
+# قسم رفع الملفات
+uploaded_files = st.file_uploader("📤 ارفع ملفاتك (PDF, Word, TXT)", accept_multiple_files=True)
 
 if uploaded_files:
     current_names = [f.name for f in uploaded_files]
     if current_names != st.session_state.processed_files:
-        with st.spinner("⏳ جاري قراءة الملفات وبناء قاعدة المعرفة..."):
+        with st.spinner("⏳ جاري تجهيز الملفات..."):
             try:
                 new_db = []
                 for f in uploaded_files:
                     pages_data = extract_text(f)
                     if not pages_data:
-                        st.warning(f"⚠️ تعذر قراءة **{f.name}** (يرجى رفع ملف PDF أو Word أو TXT نصي).")
+                        st.warning(f"⚠️ تعذر قراءة **{f.name}** (ارفع ملف PDF أو Word أو TXT نصي).")
                     for location, text in pages_data:
                         for ch in chunk_text(text):
                             new_db.append({
@@ -131,36 +126,40 @@ if uploaded_files:
                 st.session_state.vector_db = new_db
                 st.session_state.processed_files = current_names
             except Exception as e:
-                st.error(f"⚠️ حدث خطأ أثناء معالجة الملف: {str(e)}")
+                st.error(f"⚠️ خطأ في قراءة الملف: {str(e)}")
 
 if st.session_state.vector_db:
-    st.info(f"✅ جاهز للأسئلة! الملفات النشطة ({len(st.session_state.processed_files)}): {', '.join(st.session_state.processed_files)}")
+    st.info(f"✅ جاهز! الملفات المرفوعة ({len(st.session_state.processed_files)}): {', '.join(st.session_state.processed_files)}")
 
-for msg in st.session_state.messages:
-    with st.chat_message(msg["role"]):
-        st.markdown(msg["content"])
+if st.button("🗑️ حذف جميع الملفات والمحادثة", use_container_width=True):
+    st.session_state.vector_db = []
+    st.session_state.messages = []
+    st.session_state.processed_files = []
+    st.rerun()
 
-if prompt_input := st.chat_input("اكتب سؤالك هنا حول محتوى ملفاتك..."):
-    st.session_state.messages.append({"role": "user", "content": prompt_input})
-    with st.chat_message("user"):
-        st.markdown(prompt_input)
+st.divider()
 
-    with st.chat_message("assistant"):
-        if not st.session_state.vector_db:
-            reply = "⚠️ من فضلك ارفع ملفاً واحداً على الأقل من زر **Upload Files** في الأعلى أولاً."
-        else:
-            with st.spinner("🔍 جاري البحث..."):
-                try:
-                    q_emb = get_embedding(prompt_input)
-                    scored = []
-                    for item in st.session_state.vector_db:
-                        sim = np.dot(q_emb, item["embedding"]) / (np.linalg.norm(q_emb) * np.linalg.norm(item["embedding"]) + 1e-9)
-                        scored.append((float(sim), item))
-                    scored.sort(key=itemgetter(0), reverse=True)
-                    top_chunks = [item for _, item in scored[:3]]
-                    
-                    context_text = "\n\n---\n\n".join([f"[{c['source']} - {c['location']}]:\n{c['text']}" for c in top_chunks])
-                    full_prompt = f"""أنت مساعد شخصي ذكي اسمك (My Private AI).
+# نموذج سؤال مستقر وسريع جداً على الموبايل (بدلاً من chat_input)
+with st.form("ask_form", clear_on_submit=True):
+    prompt_input = st.text_input("💬 اكتب سؤالك هنا:", placeholder="اسأل أي سؤال من داخل ملفاتك...")
+    submitted = st.form_submit_button("إرسال السؤال ➤", type="primary", use_container_width=True)
+
+if submitted and prompt_input.strip():
+    if not st.session_state.vector_db:
+        st.warning("⚠️ من فضلك ارفع ملفاً واحداً على الأقل في الأعلى أولاً.")
+    else:
+        with st.spinner("🔍 جاري البحث في ملفاتك..."):
+            try:
+                q_emb = get_embedding(prompt_input)
+                scored = []
+                for item in st.session_state.vector_db:
+                    sim = np.dot(q_emb, item["embedding"]) / (np.linalg.norm(q_emb) * np.linalg.norm(item["embedding"]) + 1e-9)
+                    scored.append((float(sim), item))
+                scored.sort(key=itemgetter(0), reverse=True)
+                top_chunks = [item for _, item in scored[:3]]
+                
+                context_text = "\n\n---\n\n".join([f"[{c['source']} - {c['location']}]:\n{c['text']}" for c in top_chunks])
+                full_prompt = f"""أنت مساعد شخصي ذكي اسمك (My Private AI).
 أجب على سؤال المستخدم بالاعتماد حصراً وبنسبة 100% على المقاطع المسترجعة من ملفاته أدناه.
 قواعد صارمة:
 1. لا تستخدم أي معلومات خارجية أو تخمن أي إجابة.
@@ -172,21 +171,27 @@ if prompt_input := st.chat_input("اكتب سؤالك هنا حول محتوى �
 
 سؤال المستخدم: {prompt_input}"""
 
-                    ans = ""
-                    for m_name in CHAT_MODELS:
-                        try:
-                            res = client.models.generate_content(model=m_name, contents=full_prompt)
-                            ans = res.text.strip()
-                            break
-                        except Exception:
-                            continue
+                ans = ""
+                for m_name in CHAT_MODELS:
+                    try:
+                        res = client.models.generate_content(model=m_name, contents=full_prompt)
+                        ans = res.text.strip()
+                        break
+                    except Exception:
+                        continue
 
-                    if not ans or "لم أجد هذه المعلومة في الملفات التي رفعتها" in ans:
-                        reply = "لم أجد هذه المعلومة في الملفات التي رفعتها"
-                    else:
-                        sources = list(dict.fromkeys([f"{c['source']} ({c['location']})" for c in top_chunks]))
-                        reply = f"{ans}\n\n---\n**📚 Sources:** {' , '.join(sources)}"
-                except Exception as e:
-                    reply = f"⚠️ حدث خطأ أثناء البحث: {str(e)}"
-        st.markdown(reply)
-        st.session_state.messages.append({"role": "assistant", "content": reply})
+                if not ans or "لم أجد هذه المعلومة في الملفات التي رفعتها" in ans:
+                    reply = "لم أجد هذه المعلومة في الملفات التي رفعتها"
+                else:
+                    sources = list(dict.fromkeys([f"{c['source']} ({c['location']})" for c in top_chunks]))
+                    reply = f"{ans}\n\n---\n**📚 Sources:** {' , '.join(sources)}"
+                
+                st.session_state.messages.insert(0, {"q": prompt_input, "a": reply})
+            except Exception as e:
+                st.error(f"⚠️ حدث خطأ: {str(e)}")
+
+# عرض الإجابات (الأحدث في الأعلى لسهولة القراءة على الموبايل)
+for item in st.session_state.messages:
+    with st.container(border=True):
+        st.markdown(f"**🙋 سؤالك:** {item['q']}")
+        st.markdown(item["a"])
