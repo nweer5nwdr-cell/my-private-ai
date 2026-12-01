@@ -92,7 +92,8 @@ if "messages" not in st.session_state:
 if "processed_files" not in st.session_state:
     st.session_state.processed_files = []
 
-col1, col2 = st.columns()
+col1, col2 = st.columns((3, 1))
+
 with col1:
     uploaded_files = st.file_uploader("📤 Upload Files (PDF, Word, TXT)", type=["pdf", "docx", "txt"], accept_multiple_files=True)
 with col2:
